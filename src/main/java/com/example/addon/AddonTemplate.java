@@ -8,15 +8,15 @@ import meteordevelopment.meteorclient.systems.modules.Category;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.LoreComponent;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemLore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -106,7 +106,7 @@ public class AddonTemplate extends MeteorAddon {
 
         @EventHandler
         private void onTick(TickEvent.Post event) {
-            if (mc.player == null || mc.world == null || mc.getNetworkHandler() == null) {
+            if (mc.player == null || mc.level == null || mc.getConnection() == null) {
                 state = State.IDLE;
                 return;
             }
@@ -114,10 +114,10 @@ public class AddonTemplate extends MeteorAddon {
             switch (state) {
                 case IDLE -> {
                     if (timer > 0) { timer--; return; }
-                    if (mc.currentScreen != null) return;
+                    if (mc.screen != null) return;
                     String cmd = command.get().trim();
                     if (cmd.startsWith("/")) cmd = cmd.substring(1);
-                    mc.getNetworkHandler().sendChatCommand(cmd);
+                    mc.getConnection().sendCommand(cmd);
                     state = State.WAIT_KHO;
                     timeout = 100;
                     settle = -1;
@@ -130,17 +130,17 @@ public class AddonTemplate extends MeteorAddon {
                     if (settle < 0) settle = openDelay.get();
                     if (settle-- > 0) return;
 
-                    ScreenHandler h = ((HandledScreen<?>) mc.currentScreen).getScreenHandler();
+                    AbstractContainerMenu h = ((AbstractContainerScreen<?>) mc.screen).getMenu();
                     int top = h.slots.size() - 36;
                     String want = norm(sellButton.get());
                     int found = -1;
                     for (int i = 0; i < top; i++) {
-                        ItemStack s = h.getSlot(i).getStack();
-                        if (!s.isEmpty() && norm(s.getName().getString()).contains(want)) { found = i; break; }
+                        ItemStack s = h.getSlot(i).getItem();
+                        if (!s.isEmpty() && norm(s.getHoverName().getString()).contains(want)) { found = i; break; }
                     }
                     if (found < 0) { abort("Khong thay nut Ban vat pham."); return; }
 
-                    mc.interactionManager.clickSlot(h.syncId, found, 0, SlotActionType.PICKUP, mc.player);
+                    mc.gameMode.handleInventoryMouseClick(h.containerId, found, 0, ClickType.PICKUP, mc.player);
                     state = State.WAIT_SELL;
                     timeout = 100;
                     settle = -1;
@@ -153,11 +153,11 @@ public class AddonTemplate extends MeteorAddon {
                     if (settle < 0) settle = openDelay.get();
                     if (settle-- > 0) return;
 
-                    ScreenHandler h = ((HandledScreen<?>) mc.currentScreen).getScreenHandler();
+                    AbstractContainerMenu h = ((AbstractContainerScreen<?>) mc.screen).getMenu();
                     int top = h.slots.size() - 36;
                     queue.clear();
                     for (int i = 0; i < top; i++) {
-                        ItemStack s = h.getSlot(i).getStack();
+                        ItemStack s = h.getSlot(i).getItem();
                         if (s.isEmpty() || keepItems.get().contains(s.getItem())) continue;
                         if (sellable(s)) queue.add(i);
                     }
@@ -168,14 +168,14 @@ public class AddonTemplate extends MeteorAddon {
                     if (!screenTitleIs("ban vat pham")) { abort("Bang ban bi dong giua chung."); return; }
                     if (delay > 0) { delay--; return; }
                     if (queue.isEmpty()) {
-                        mc.player.closeHandledScreen();
+                        mc.player.closeContainer();
                         timer = intervalSeconds.get() * 20;
                         state = State.IDLE;
                         return;
                     }
-                    ScreenHandler h = ((HandledScreen<?>) mc.currentScreen).getScreenHandler();
+                    AbstractContainerMenu h = ((AbstractContainerScreen<?>) mc.screen).getMenu();
                     int slot = queue.remove(0);
-                    mc.interactionManager.clickSlot(h.syncId, slot, 2, SlotActionType.CLONE, mc.player);
+                    mc.gameMode.handleInventoryMouseClick(h.containerId, slot, 2, ClickType.CLONE, mc.player);
                     delay = clickDelay.get();
                 }
             }
@@ -183,21 +183,21 @@ public class AddonTemplate extends MeteorAddon {
 
         private void abort(String why) {
             info(why + " Thu lai sau.");
-            if (mc.currentScreen instanceof HandledScreen<?> && mc.player != null) mc.player.closeHandledScreen();
+            if (mc.screen instanceof AbstractContainerScreen<?> && mc.player != null) mc.player.closeContainer();
             queue.clear();
             timer = intervalSeconds.get() * 20;
             state = State.IDLE;
         }
 
         private boolean screenTitleIs(String wanted) {
-            if (!(mc.currentScreen instanceof HandledScreen<?> s)) return false;
+            if (!(mc.screen instanceof AbstractContainerScreen<?> s)) return false;
             return norm(s.getTitle().getString()).equals(wanted);
         }
 
         private static boolean sellable(ItemStack stack) {
-            LoreComponent lore = stack.get(DataComponentTypes.LORE);
+            ItemLore lore = stack.get(DataComponents.LORE);
             if (lore == null) return false;
-            for (Text line : lore.lines()) {
+            for (Component line : lore.lines()) {
                 String n = norm(line.getString());
                 if (n.contains("giua") && n.contains("ban het")) return true;
             }
@@ -211,4 +211,4 @@ public class AddonTemplate extends MeteorAddon {
             return t.toLowerCase(Locale.ROOT).trim();
         }
     }
-}
+                            }
